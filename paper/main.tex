@@ -1,0 +1,178 @@
+\documentclass[10pt,twocolumn,letterpaper]{article}
+
+% CVPR style modernized for CVPR 2022 and distributed in the official kit.
+\usepackage{cvpr}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage[pagebackref=false,breaklinks=true,colorlinks=true,
+            linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+
+\def\confName{CVPR}
+\def\confYear{2022}
+\setlength{\textfloatsep}{5pt plus 1pt minus 2pt}
+\setlength{\floatsep}{4pt plus 1pt minus 2pt}
+\setlength{\abovecaptionskip}{3pt}
+\setlength{\belowcaptionskip}{-2pt}
+
+\title{SGF-Grasp: Spatially Grounded Language-Driven Grasp Detection}
+
+\author{Feifan He\\
+\href{https://github.com/ml6362662/language-driven-grasp-detection}
+{github.com/ml6362662/language-driven-grasp-detection}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We study language-driven planar grasp detection, where an RGB image and a
+natural-language instruction determine a five-parameter rotated grasp. We
+propose SGF-Grasp, a compact dense predictor that augments global FiLM
+conditioning with local visual--text matching. An optional same-scene ranking
+loss separates grasp regions named by different instructions. On a fixed
+Grasp-Anything++ subset, SGF-Grasp raises the seen/unseen harmonic success rate
+from 49.89\% for FiLM to 51.70\%. Ranking trades a small amount of standard
+accuracy for instruction discrimination, increasing combined prompt-switch
+pair success from 21.32\% to 26.59\%. Code and exact split construction are
+available at the link above.
+\end{abstract}
+
+\section{Introduction}
+Planar grasp detectors predict a rectangle
+$g=(x,y,w,h,\theta)$, but image-only models cannot decide which object is
+requested in clutter. Grasp-Anything++ introduces object- and part-level
+language instructions at scale~\cite{vuong2024lgd}. We target a simpler,
+single-pass alternative to iterative conditional generation: language should
+change \emph{where} the network predicts a grasp, while preserving dense
+geometric reasoning. Our contribution is twofold: (1) a residual spatial gate
+that explicitly matches local visual features to frozen CLIP text features,
+and (2) reliable same-scene negatives that rank the named grasp region above a
+different object's region. Four controlled variants isolate both choices.
+
+\begin{figure}[t]
+  \centering
+  \resizebox{\columnwidth}{!}{%
+  \begin{tabular}{ccccc}
+  \fbox{RGB image} & $\rightarrow$ & \fbox{CNN encoder $F$} & $\rightarrow$ &
+  \fbox{FiLM $F_b$} \\
+   & & $\uparrow$ & & $\downarrow$ \\
+  \fbox{instruction} & $\rightarrow$ & \fbox{frozen CLIP $e$} & $\rightarrow$ &
+  \fbox{spatial gate $A$} \\
+   & & & & $\downarrow$ \\
+   & & \multicolumn{3}{c}{\fbox{decoder $\rightarrow Q,C,S,W,H \rightarrow \hat g$}}
+  \end{tabular}}
+  \caption{SGF-Grasp uses global FiLM and residual local visual--text
+  matching. Region masks supervise only training; inference is single-pass.}
+  \label{fig:method}
+\end{figure}
+
+\section{Related Work}
+GR-ConvNet predicts dense quality, angle, and size maps in one forward
+pass~\cite{kumra2020grconvnet}. CLIP supplies transferable language features
+learned from image--text supervision~\cite{radford2021clip}. LGD formulates
+language-driven grasping as conditional diffusion and releases
+Grasp-Anything++~\cite{vuong2024lgd}. In contrast, our compact model retains a
+dense convolutional decoder and uses explicit local matching plus grasp-region
+ranking; it does not claim a full-release or diffusion-model comparison.
+
+\section{Method}
+Let $F\in\mathbb{R}^{C\times h\times w}$ be visual features and $e$ a frozen
+CLIP embedding. FiLM first produces
+$F_b=F\odot(1+\gamma(e))+\beta(e)$. Learned projections map both modalities to
+a shared space and form
+\begin{equation}
+A_{ij}=\sigma\!\left(\frac{\langle \bar P_v(F_{ij}),\bar P_t(e)\rangle}{\tau}\right),
+\quad F'=F_b+\tanh(\alpha)F\odot A,
+\end{equation}
+where bars denote $\ell_2$ normalization, $\tau=0.1$, and $\alpha$ is learned
+from zero. A shared decoder predicts quality $Q$, $\cos 2\theta$, $\sin
+2\theta$, width, and height maps; the maximum of $Q$ yields the Top-1 grasp.
+
+For instructions naming different objects in the same scene, compact ground
+truth grasp masks define positive and negative regions. Samples with excessive
+mask overlap are excluded. With mean attention scores $s^+$ and $s^-$,
+\begin{equation}
+\mathcal L=\mathcal L_{grasp}+\lambda\max(0,m+s^- -s^+),
+\end{equation}
+using $m=0.2$ and $\lambda=0.1$. Samples without a valid negative retain only
+$\mathcal L_{grasp}$.
+
+\section{Experiment}
+\textbf{Protocol.} The pinned public release covers 25,731 training samples
+(7,537 scenes), 2,890 scene-disjoint validation samples, 1,376 seen-target test
+samples, and 601 unseen-target samples. Because released annotations do not
+cover every upstream split entry, we call this a fixed subset protocol. Each
+model is trained for 10k updates with AdamW, batch size 16, $224^2$ images, a
+frozen CLIP ViT-B/32 encoder, and seed 42. A prediction succeeds when rotated
+IoU is above 0.25 and angular error is below $30^\circ$. Pair Success Rate
+(PSR) requires both grasps for two fixed same-scene instructions to succeed;
+we use 390 seen and 65 unseen pairs.
+
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{3.2pt}
+\caption{Single-seed results (\%). H is the harmonic mean of seen/unseen
+success rates. Best values are bold.}
+\label{tab:results}
+\begin{tabular}{lrrrrr}
+\toprule
+Model & Seen & Unseen & H & PSR-S & PSR-U \\
+\midrule
+Vision only & 37.21 & 44.76 & 40.64 & 12.05 & 9.23 \\
+FiLM + CLIP & \textbf{54.14} & 46.26 & 49.89 & \textbf{25.90} & 4.62 \\
+SGF-Grasp & 48.98 & \textbf{54.74} & \textbf{51.70} & 21.03 & 23.08 \\
++ ranking & 50.80 & 51.75 & 51.27 & 25.64 & \textbf{32.31} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{figures/unseen_candle.jpg}
+  \vspace{1pt}
+  \includegraphics[width=\columnwidth]{figures/unseen_pumpkin.jpg}
+  \caption{Prompt switch on one unseen-target scene. With the instruction
+  changed from \emph{candle} (top) to \emph{pumpkin} (bottom), the blue Top-1
+  prediction follows the requested object; green rectangles are annotations.
+  The right panels show the normalized local attention.}
+  \label{fig:qualitative}
+\end{figure}
+
+\textbf{Results.} Language conditioning improves H by at least 9.25 points
+over vision only. SGF-Grasp obtains the best unseen rate and H, although FiLM
+is strongest on seen targets. Ranking does not uniformly improve ordinary
+success: H decreases by 0.43 points, while unseen PSR rises by 9.23 points and
+combined PSR rises from 21.32\% to 26.59\%. The vision-only prediction center
+never moves when the prompt changes; language models move 67--74 pixels on
+average for seen pairs. Figure~\ref{fig:qualitative} illustrates this behavior
+on an unseen pair. This supports language sensitivity, but all results are
+single-seed and the upstream protocol shares 37 scene IDs between training and
+unseen-target testing.
+
+\section{Conclusion}
+SGF-Grasp provides a small, reproducible language-conditioned grasp detector.
+Local matching improves unseen generalization, while same-scene ranking mainly
+benefits prompt disambiguation. Future work should evaluate multiple seeds and
+the complete release, and improve noisy or missing annotations.
+
+\renewcommand{\refname}{Reference}
+{\small
+\begin{thebibliography}{3}
+\bibitem{kumra2020grconvnet}
+S. Kumra, S. Joshi, and F. Sahin.
+Antipodal robotic grasping using generative residual convolutional neural
+network. In \emph{IROS}, 2020.
+
+\bibitem{radford2021clip}
+A. Radford et al.
+Learning transferable visual models from natural language supervision.
+In \emph{ICML}, 2021.
+
+\bibitem{vuong2024lgd}
+A. D. Vuong, M. N. Vu, B. Huang, N. Nguyen, H. Le, T. Vo, and A. Nguyen.
+Language-driven grasp detection. In \emph{CVPR}, 2024.
+\end{thebibliography}}
+
+\end{document}

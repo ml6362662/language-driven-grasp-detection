@@ -1,0 +1,38 @@
+seed: 42
+
+data:
+  image_size: 224
+  base_root: data/grasp-anything
+  annotation_root: data/grasp-anything++/seen
+  train_manifest: manifests/train.jsonl
+  val_manifest: manifests/val.jsonl
+  num_workers: 4
+
+model:
+  name: sgf_grasp
+  image_channels: 3
+  base_channels: 32
+  text_dim: 512
+  fusion_dim: 64
+  clip_model: openai/clip-vit-base-patch32
+  freeze_text_encoder: true
+
+loss:
+  quality: bce
+  quality_weight: 1.0
+  angle_weight: 1.0
+  size_weight: 1.0
+  ranking_weight: 0.0
+  ranking_margin: 0.2
+
+train:
+  batch_size: 16
+  steps: 10000
+  learning_rate: 0.0003
+  weight_decay: 0.0001
+  amp: true
+
+evaluation:
+  iou_threshold: 0.25
+  angle_threshold_deg: 30.0
+  top_k: 1

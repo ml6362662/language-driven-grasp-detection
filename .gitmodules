@@ -1,0 +1,3 @@
+[submodule "third_party/LGD"]
+	path = third_party/LGD
+	url = https://github.com/Fsoft-AIC/LGD.git
