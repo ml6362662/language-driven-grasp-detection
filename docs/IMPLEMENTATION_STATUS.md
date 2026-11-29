@@ -60,6 +60,9 @@
   exactly two pages including references and contains every required section,
   two equations, a method diagram, the main result table, and a real unseen
   prompt-switch prediction figure. Both rendered pages were visually checked.
+- Set the author to Feifan He, embedded the dedicated repository URL, generated
+  `paper/Feifan_He.pdf`, and published the audited source tree to
+  `https://github.com/ml6362662/language-driven-grasp-detection`.
 
 ## Upstream split audit
 
@@ -81,13 +84,9 @@ split mismatch is disclosed in the experiment report.
 
 ## Remaining delivery work
 
-1. Replace the two explicit paper placeholders with the author's English name
-   and final public GitHub URL, rebuild, recheck the two-page limit, and rename
-   the submission to `FirstName_LastName.pdf`.
+1. Send only `paper/Feifan_He.pdf` to HR as required by the assignment.
 2. Run additional seeds only if the submission schedule allows; current
    results are explicitly single-seed.
-3. Publish code and small summaries to GitHub without local data, absolute-path
-   manifests, model weights, or per-sample result files.
 
 Training and evaluation require host GPU permissions because the coding sandbox
 itself hides `/dev/nvidia*`. The dataset and CLIP weights are already available
